@@ -1,0 +1,7 @@
+host,ip_address,registry_in_use,node,asset_type,purpose,asset_user,manager,os
+SIM-NODE-01,192.0.2.11,YES,A,Virtual Machine,Simulation,Example User 1,Example Manager A,Windows Server 2022
+SIM-NODE-02,192.0.2.12,YES,A,Virtual Machine,Simulation,Example User 2,Example Manager A,Windows Server 2022
+SIM-NODE-03,192.0.2.13,NO,B,Virtual Machine,Spare,,,Windows Server 2022
+SIM-SQL-01,192.0.2.21,YES,B,Virtual Machine,Database,Example User 3,Example Manager B,Windows Server 2022
+SIM-PHYS-01,192.0.2.31,YES,C,Physical,Batch compute,Example User 4,Example Manager B,Windows Server 2022
+SIM-GW-01,192.0.2.1,YES,,Gateway,Network gateway,,,

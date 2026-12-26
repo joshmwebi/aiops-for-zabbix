@@ -1,0 +1,7 @@
+{
+  "headline": "SQL logins failing on 40 hosts at once; shared sign-in service likely down",
+  "probable_cause": "All 40 hosts lost Windows sign-in to SQL Server at the same moment, which points to one shared dependency, most likely a domain controller or the DNS it relies on, rather than 40 separate SQL faults.",
+  "blast_radius": "Anything using Windows sign-in to SQL Server on these hosts. Local SQL logins and sessions that are already open are probably still working.",
+  "first_action": "From one affected host, run 'nltest /sc_query:<your domain>' to check whether it can reach a domain controller. It is read-only.",
+  "confidence": "medium"
+}

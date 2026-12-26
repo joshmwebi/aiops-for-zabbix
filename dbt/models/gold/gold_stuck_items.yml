@@ -1,0 +1,36 @@
+version: 2
+
+models:
+  - name: gold_stuck_items
+    description: >
+      Items still reporting on schedule but no longer varying — the failure
+      mode where a calculated item computes from dead source items and
+      returns the same value indefinitely. Zabbix cannot detect this: the
+      item never errors, so it is never marked unsupported.
+
+      Detection compares the item's behaviour since it went flat against its
+      behaviour while it was working, with the boundary set by the last hour
+      it actually varied. Anchoring to that boundary rather than to a fixed
+      calendar window is what lets it find freezes that started weeks ago —
+      a fixed window eventually contains the freeze itself, which suppresses
+      the very signal being looked for.
+    columns:
+      - name: host
+        tests: [not_null]
+      - name: itemid
+        tests: [not_null, unique]
+      - name: hours_since_variation
+        description: Hours since the item last produced two different values within one hour.
+        tests: [not_null]
+      - name: healthy_varied_pct
+        description: >
+          Percentage of its working period the item spent varying. Only
+          items above 80% are reported — metrics that fluctuate by nature.
+          This keeps service states, memory totals, and disk totals out of
+          the result without naming any of them.
+      - name: stuck_at_value
+        description: The value it has been repeating.
+      - name: hours_since_report
+        description: >
+          Hours since any value arrived. Near zero for a stuck item, which
+          is what distinguishes it from one that simply stopped reporting.

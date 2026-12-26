@@ -1,0 +1,120 @@
+version: 2
+
+models:
+  - name: gold_host_utilization_daily
+    description: >
+      Daily CPU, memory, and process activity per host, with an is_active_day
+      flag. p95 rather than max so a single spike does not read as sustained
+      load. Full outer joined across metrics because a host may report
+      one metric and not another.
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns: [host, day]
+    columns:
+      - name: host
+        tests: [not_null]
+      - name: day
+        tests: [not_null]
+      - name: cpu_pct_p95
+        description: 95th percentile of hourly average CPU. Null where the host reports no CPU metric.
+        tests:
+          - dbt_utils.accepted_range:
+              min_value: 0
+              max_value: 100
+              inclusive: true
+              config:
+                where: "cpu_pct_p95 is not null"
+      - name: mem_pct_p95
+        tests:
+          - dbt_utils.accepted_range:
+              min_value: 0
+              max_value: 100
+              inclusive: true
+              config:
+                where: "mem_pct_p95 is not null"
+      - name: is_active_day
+        description: True when the host sustained CPU above the busy floor for enough hours.
+        tests: [not_null]
+      - name: has_cpu_metric
+        description: >
+          False for hosts that report no system.cpu.util at all. Without
+          this flag, absent CPU is indistinguishable from zero CPU.
+        tests: [not_null]
+      - name: mem_pct_range
+        description: >
+          Peak minus trough memory within the day. Movement is the activity
+          signal; absolute level is not, since Windows uses free RAM as cache.
+
+  - name: gold_idle_hosts
+    description: >
+      One row per host summarising a 30-day window: how many days it did real
+      work, how long since it last did, and a usage status. Hosts that stopped
+      reporting are marked no_data rather than counted as idle, since silence
+      is missing evidence rather than evidence of absence.
+    columns:
+      - name: host
+        tests: [not_null, unique]
+      - name: active_days
+        tests: [not_null]
+      - name: active_day_pct
+        tests:
+          - dbt_utils.accepted_range:
+              min_value: 0
+              max_value: 100
+              inclusive: true
+      - name: usage_status
+        tests:
+          - not_null
+          - accepted_values:
+              values: ["in_use", "lightly_used", "idle", "dormant", "no_data", "insufficient_history", "partial_metrics"]
+      - name: active_days_by_cpu
+        description: Days active on the CPU signal alone. For calibration.
+      - name: active_days_by_memory
+        description: Days active on the memory-movement signal alone. For calibration.
+      - name: days_with_cpu_metric
+        description: Days on which the host reported CPU at all. Zero means memory-only visibility.
+
+  - name: gold_memory_rightsizing
+    description: >
+      Allocated RAM against peak observed usage per host, with a suggested
+      size carrying ~30% headroom. Allocation is read as of the most recent
+      observation, not the window maximum — a VM resized mid-window would
+      otherwise mix an old total with a new percentage and produce
+      impossible results. Memory only: the standard Windows template does not
+      report allocated vCPU, so CPU appears as context rather than as an
+      allocation claim.
+    columns:
+      - name: host
+        tests: [not_null, unique]
+      - name: mem_allocated_gb
+        description: Current allocation, from the most recent reading in the window.
+        tests: [not_null]
+      - name: mem_peak_used_gb
+        tests: [not_null]
+      - name: mem_pct_peak
+        description: >
+          Highest memory percentage observed. Bounded at 100 — a value above
+          that means allocation and utilisation were read from different
+          configurations, which is what allocation_changed exists to catch.
+        tests:
+          - dbt_utils.accepted_range:
+              min_value: 0
+              max_value: 100
+              inclusive: true
+              config:
+                where: "not allocation_changed"
+      - name: allocation_changed
+        description: >
+          True when the machine's total memory changed during the window.
+          Its verdict and suggested size are suppressed, since the
+          percentages behind them span two configurations.
+        tests: [not_null]
+      - name: suggested_gb
+        description: >
+          Peak usage plus ~30% headroom, floored at 8 GB. Null where the
+          allocation changed or history is too thin to trust.
+      - name: memory_verdict
+        tests:
+          - not_null
+          - accepted_values:
+              values: ["undersized", "right_sized", "lightly_used", "oversized", "insufficient_history", "recently_resized"]

@@ -1,0 +1,55 @@
+name: zabbix_telemetry
+version: "1.0.0"
+config-version: 2
+
+profile: zabbix_telemetry
+
+model-paths: ["models"]
+test-paths: ["tests"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+models:
+  zabbix_telemetry:
+    # Everything materialises into one schema (TELEMETRY) with layer
+    # prefixes on the model names, rather than separate BRONZE/SILVER/GOLD
+    # schemas. Creating schemas often needs grants a pipeline role does not
+    # have. Prefixes give the same clarity with none of that dependency.
+    # See docs/adr/ADR-008.
+    +materialized: table
+    silver:
+      +tags: ["silver"]
+    gold:
+      +tags: ["gold"]
+
+seeds:
+  zabbix_telemetry:
+    asset_registry:
+      # Explicit types stop dbt inferring node as a number (it is a label)
+      # and keep the columns stable if a future row has an odd value.
+      +column_types:
+        host: varchar(64)
+        ip_address: varchar(32)
+        registry_in_use: varchar(8)
+        node: varchar(8)
+        asset_type: varchar(32)
+        purpose: varchar(128)
+        asset_user: varchar(128)
+        manager: varchar(128)
+        os: varchar(64)
+
+vars:
+  # Sustained hourly CPU % above which an hour counts as "busy". A starting
+  # point: high enough to ignore background activity, low enough to catch
+  # light work. Tune it for your own hosts.
+  busy_cpu_pct: 3
+
+  # Busy hours needed before a day counts as active by CPU. Two rather than
+  # one so a single scheduled task — AV scan, backup, Windows Update — does
+  # not make a dormant machine look used.
+  busy_hours_for_active_day: 2
+
+  # Percentage points the memory working set must move within a day for the
+  # day to count as active on the memory signal alone. Catches interactive
+  # sessions and service hosts that run all day at ~1% CPU.
+  active_mem_range_pct: 5
